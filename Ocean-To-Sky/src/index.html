@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>Ocean’s Memory — Story VR (Color-Blind + Sound Fixed + Keys)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <style>
+    :root{ --bg:#050810; --txt:#F2F5F8; --accent:#1e6fff; }
+    html,body{ height:100%; margin:0; background:var(--bg); font:16px/1.4 system-ui,Segoe UI,Roboto; }
+
+    /* Overlay */
+    #overlay{ position:fixed; inset:0; background:linear-gradient(#000000cc,#00000099);
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+      color:#fff; z-index:13; text-align:center }
+    #overlay button, #controls button, #restart{
+      padding:10px 14px; border:0; border-radius:12px; color:#fff; background:var(--accent);
+      cursor:pointer; font-weight:600; box-shadow:0 6px 18px #0006, inset 0 0 0 1px #ffffff1a;
+    }
+    #overlay button:hover, #controls button:hover, #restart:hover{ filter:brightness(1.08); }
+
+    /* HUD */
+    #hud{ position:fixed; left:0; right:0; top:0; display:flex; justify-content:center;
+      z-index:12; padding:16px; pointer-events:none }
+    #title{ font-weight:700; color:#cfe6ff; text-shadow:0 2px 10px #0008 }
+
+    /* Sağ kontrol */
+    #controls{ position:fixed; right:12px; top:12px; z-index:12; display:flex; gap:8px; flex-wrap:wrap }
+
+    /* Alt */
+    #bottom{ position:fixed; left:50%; bottom:7vh; transform:translateX(-50%);
+      z-index:12; display:flex; flex-direction:column; align-items:center; gap:12px; pointer-events:none; }
+    #caption{ color:var(--txt); font-size:18px; text-align:center; max-width:min(60ch,88vw);
+      background:#000a; padding:12px 14px; border-radius:12px; opacity:0; transition:opacity .6s; pointer-events:none; }
+    #restart{ display:none; pointer-events:auto; }
+
+    /* Debug + Fade */
+    #stat{ position:fixed; left:12px; bottom:12px; background:#000a; color:#fff;
+      padding:8px 10px; border-radius:8px; font-size:12px; z-index:12; white-space:pre-line; display:none }
+    #fade{ position:fixed; inset:0; background:#000; opacity:0; transition:opacity .55s ease;
+      z-index:12; pointer-events:none; }
+    #fade.show{ opacity:1; }
+  </style>
+</head>
+<body>
+  <!-- START -->
+  <div id="overlay">
+    <div style="font-size:22px;opacity:.95">Ocean’s Memory</div>
+    <div style="opacity:.85">Tap to begin… drift through space, then dive into the story.</div>
+    <button id="btnStart">Begin</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud"><div id="title">—</div></div>
+
+  <!-- Sağ kontrol -->
+  <div id="controls">
+    <button id="btn360">360° View</button>
+    <button id="btnBack">Back ◀</button>
+    <button id="btnSkip">Skip ▶</button>
+    <button id="btnCB" title="Color-blind friendly palette">Color Mode</button>
+    <!-- JS ile Subtitles eklenecek -->
+    <button id="btnSound" title="Background Sound" aria-pressed="false" data-on="false">Sound Off</button>
+  </div>
+
+  <!-- Alt -->
+  <div id="bottom">
+    <div id="caption"></div>
+    <button id="restart">Restart Journey</button>
+  </div>
+
+  <div id="stat"></div>
+  <div id="fade" aria-hidden="true"></div>
+
+  <a-scene id="scene" background="color:#050810"
+           renderer="colorManagement:true; physicallyCorrectLights:true"
+           device-orientation-permission-ui="enabled:true"
+           xr-mode-ui="enabled:true">
+
+    <a-assets timeout="30000">
+      <!-- VIDEOS (çoklu kaynak) -->
+      <video id="vidDead"  muted playsinline webkit-playsinline preload="auto" crossorigin="anonymous">
+        <source src="svs_avc.mp4" type="video/mp4">
+        <source src="../public/assets/svs_avc.mp4" type="video/mp4">
+        <source src="assets/svs_avc.mp4" type="video/mp4">
+      </video>
+      <video id="vidPhyto" muted playsinline webkit-playsinline preload="auto" crossorigin="anonymous">
+        <source src="phyto.mp4" type="video/mp4">
+        <source src="../public/assets/phyto.mp4" type="video/mp4">
+        <source src="assets/phyto.mp4" type="video/mp4">
+      </video>
+      <video id="vidSea"   muted playsinline webkit-playsinline preload="auto" crossorigin="anonymous">
+        <source src="sea.mp4" type="video/mp4">
+        <source src="../public/assets/sea.mp4" type="video/mp4">
+        <source src="assets/sea.mp4" type="video/mp4">
+      </video>
+
+      <!-- Background music -->
+      <audio id="bgm" preload="auto" crossorigin="anonymous">
+        <source src="bg.mp3" type="audio/mpeg">
+        <source src="../public/assets/bg.mp3" type="audio/mpeg">
+        <source src="assets/bg.mp3" type="audio/mpeg">
+      </audio>
+    </a-assets>
+
+    <!-- Lights -->
+    <a-entity id="amb" light="type:ambient; intensity:0.7; color:#9fc8ff"></a-entity>
+    <a-entity id="key" light="type:point; intensity:1.2; distance:10; decay:2; color:#1e6fff" position="0 2 -2"></a-entity>
+
+    <!-- Camera -->
+    <a-entity id="rig" position="0 1.6 0">
+      <a-entity id="cam" camera="fov:75" look-controls></a-entity>
+    </a-entity>
+
+    <!-- INTRO -->
+    <a-entity id="intro" visible="false">
+      <a-entity id="warp" warp-tunnel="count:1200; radius:3.0; length:40; speed:5.8; color:#cfe8ff"></a-entity>
+      <a-ring radius-inner="2.25" radius-outer="2.65" position="0 1.6 -1.6" rotation="-90 0 0"
+              material="color:#000; opacity:.25; transparent:true"></a-ring>
+    </a-entity>
+
+    <!-- Stars -->
+    <a-entity id="stars" starfield="count:6000; radius:55; speed:0.00014; color:#bcd9ff" visible="true"></a-entity>
+
+    <!-- Museum screen -->
+    <a-entity id="museum" position="0 0 0" visible="true">
+      <a-circle position="0 0 -3.25" rotation="-90 0 0" radius="2.6"
+        material="color:#070a10; opacity:0.55; transparent:true"></a-circle>
+
+      <a-entity id="screenGroup" position="0 1.7 -3.25" visible="true">
+        <a-plane id="frameBack" width="3.9" height="2.35" color="#0b0b0b" position="0 0 -0.01"></a-plane>
+        <a-plane id="screen" width="3.5" height="2.0"
+          material="shader:flat; src:#vidDead; side:front; color:#FFF; opacity:1"></a-plane>
+      </a-entity>
+    </a-entity>
+
+    <!-- 360 videosphere -->
+    <a-videosphere id="sphere360" visible="false" src="#vidSea" rotation="0 120 0"></a-videosphere>
+
+    <!-- Global background sound (A-Frame) -->
+    <a-entity id="bgmEntity" sound="src:#bgm; autoplay:false; loop:true; positional:false; volume:0.65"></a-entity>
+  </a-scene>
+
+  <!-- Starfield -->
+  <script>
+    AFRAME.registerComponent('starfield',{
+      schema:{ count:{default:6000}, radius:{default:55}, speed:{default:0.00014}, color:{default:'#bcd9ff'} },
+      init:function(){
+        const THREE=AFRAME.THREE,d=this.data; const N=d.count,R=d.radius;
+        const g=new THREE.BufferGeometry(),pos=new Float32Array(N*3);
+        for(let i=0;i<N;i++){
+          const u=Math.random(),v=Math.random();
+          const th=2*Math.PI*u, ph=Math.acos(2*v-1), r=R*(0.92+Math.random()*0.08);
+          pos[i*3]=r*Math.sin(ph)*Math.cos(th);
+          pos[i*3+1]=r*Math.cos(ph);
+          pos[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+        }
+        g.setAttribute('position', new AFRAME.THREE.BufferAttribute(pos,3));
+        const mat=new THREE.PointsMaterial({size:0.26,color:new THREE.Color(d.color),transparent:true,opacity:0.95,depthWrite:false});
+        this.points=new THREE.Points(g,mat);
+        this.el.setObject3D('mesh',this.points);
+      },
+      update:function(){ if(this.points) this.points.material.color.set(this.data.color); },
+      tick:function(t,dt){
+        if(!this.points) return; const s=this.data.speed*(dt||0);
+        this.points.rotation.y += s*0.7; this.points.rotation.x += s*0.25; this.points.rotation.z += s*0.12;
+      }
+    });
+  </script>
+
+  <!-- Warp tunnel -->
+  <script>
+    AFRAME.registerComponent('warp-tunnel',{
+      schema:{ count:{default:1200}, radius:{default:3.0}, length:{default:40}, speed:{default:5.8}, color:{default:'#cfe8ff'} },
+      init:function(){
+        const THREE=AFRAME.THREE, d=this.data, N=d.count;
+        const g=new THREE.BufferGeometry(), pos=new Float32Array(N*3);
+        for(let i=0;i<N;i++){
+          const th=Math.random()*Math.PI*2;
+          const r=d.radius*(0.9+Math.random()*0.2);
+          const z=-Math.random()*d.length;
+          pos[i*3+0]=Math.cos(th)*r; pos[i*3+1]=(Math.sin(th)*r)*0.5; pos[i*3+2]=z;
+        }
+        g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+        const mat=new THREE.PointsMaterial({size:0.065,color:new THREE.Color(d.color),transparent:true,opacity:0.95,depthWrite:false});
+        this.pts=new THREE.Points(g,mat); this.el.setObject3D('mesh',this.pts);
+        this.len=d.length; this.sp=d.speed/1000;
+      },
+      update:function(){ if(this.pts) this.pts.material.color.set(this.data.color); },
+      tick:function(t,dt){
+        if(!this.pts) return; const p=this.pts.geometry.attributes.position.array, n=p.length/3, sp=(dt||16)*this.sp;
+        for(let i=0;i<n;i++){ p[i*3+2]+=sp; if(p[i*3+2]>-1.0) p[i*3+2]= -this.len - Math.random()*3; }
+        this.pts.geometry.attributes.position.needsUpdate=true;
+        this.pts.rotation.z += sp*0.05;
+      }
+    });
+  </script>
+
+  <script>
+    /* =================== CONFIG =================== */
+    const INTRO_DURATION = 12500;
+    const INTRO_LINES = [
+      'Above the blue, data becomes light.',
+      'Signals weave across the planet’s skin.',
+      'Oceans remember every breath we take.',
+      'Follow the pulse… then look closer.'
+    ];
+
+    const OI = { orange:'#E69F00', sky:'#56B4E9', green:'#009E73', yellow:'#F0E442', blue:'#0072B2', verm:'#D55E00', purple:'#CC79A7', black:'#000000' };
+
+    const PALETTES = {
+      normal: { accent:'#1e6fff', warp:'#cfe8ff', stars:'#bcd9ff', bgIntro:'#02050b', amb:'#9fc8ff', key:'#1e6fff', subsBg:'#0b1220', subsTxt:'#e5f0ff' },
+      cb:     { accent:OI.blue,   warp:OI.sky,   stars:OI.yellow, bgIntro:'#050509', amb:OI.sky,   key:OI.orange, subsBg:'#0A0F18', subsTxt:'#FFFFFF' }
+    };
+    const BASE_THEMES = {
+      dead:  { bg:'#03111c', amb:'#7fb2ff', key:'#78aaff', star:'#dfeeff', starSpeed:0.00010 },
+      phyto: { bg:'#071b13', amb:'#aef5da', key:'#18c49c', star:'#dcfff2', starSpeed:0.00018 },
+      sea:   { bg:'#0a1022', amb:'#b7ccff', key:'#6aa2ff', star:'#e6f0ff', starSpeed:0.00016 }
+    };
+    const CB_THEMES = {
+      dead:  { bg:'#10141E', amb:OI.sky,   key:OI.orange, star:OI.yellow,  starSpeed:0.00010 },
+      phyto: { bg:'#0C1511', amb:'#9BE7D1',key:OI.green,  star:'#EFF9F1',  starSpeed:0.00018 },
+      sea:   { bg:'#0E1526', amb:'#A9C7FF',key:OI.blue,   star:'#F5F7FF',  starSpeed:0.00016 }
+    };
+
+    /* =================== REFS =================== */
+    const sceneEl = document.getElementById('scene');
+    const amb = document.getElementById('amb'), key = document.getElementById('key');
+    const museum = document.getElementById('museum'), screen = document.getElementById('screen');
+    const screenGroupEl = document.getElementById('screenGroup');
+    const sphere = document.getElementById('sphere360'), stars = document.getElementById('stars');
+    const intro = document.getElementById('intro'), warp = document.getElementById('warp');
+    const titleEl = document.getElementById('title'), caption = document.getElementById('caption');
+    const overlay = document.getElementById('overlay'), btnStart = document.getElementById('btnStart');
+    const btnSkip = document.getElementById('btnSkip'), btn360 = document.getElementById('btn360'), btnBack=document.getElementById('btnBack');
+    const btnCB = document.getElementById('btnCB');
+    const restartBtn=document.getElementById('restart'); const stat = document.getElementById('stat');
+    const rig=document.getElementById('rig'); const fade=document.getElementById('fade');
+
+    // SOUND
+    const btnSound = document.getElementById('btnSound');
+    const bgmEl = document.getElementById('bgmEntity');
+    const bgmAudio = document.getElementById('bgm');
+    let bgmOn = false;
+
+    // VIDEOS
+    const vids = {
+      dead:  document.getElementById('vidDead'),
+      phyto: document.getElementById('vidPhyto'),
+      sea:   document.getElementById('vidSea')
+    };
+    const RS={0:'HAVE_NOTHING',1:'HAVE_METADATA',2:'HAVE_CURRENT_DATA',3:'HAVE_FUTURE_DATA',4:'HAVE_ENOUGH_DATA'};
+
+    // STORY
+    const STORY = [
+      { key:'dead',  title:'Whispers of Silence', lines:['“Once, I breathed life into millions.”','“Now, I am silent.”'], maxDur:50 },
+      { key:'phyto', title:'The Pulse',           lines:['“Tiny lights within me awaken.”','“They rise, they feed, they breathe.”'], maxDur:55 },
+      { key:'sea',   title:'The Rising Tide',     lines:['“I remember when we lived in balance.”','“Will you help me breathe again?”'], maxDur:55 }
+    ];
+
+    let idx = 0, timers=[]; const clrTimers=()=>{ timers.forEach(t=>clearTimeout(t)); timers=[]; };
+    let is360=false, cbMode=false;
+
+    /* =================== HELPERS =================== */
+    function fadeToBlack(cb, dur=550){ fade.classList.add('show'); setTimeout(()=>{ cb&&cb(); setTimeout(()=>fade.classList.remove('show'), 16); }, dur); }
+    function fadeFromBlack(){ fade.classList.remove('show'); }
+
+    function setCSSAccent(color){ document.documentElement.style.setProperty('--accent', color); }
+    function setWarpColor(color){ warp.setAttribute('warp-tunnel', `count:1200; radius:3.0; length:40; speed:5.8; color:${color}`); }
+    function setStarsColor(color, speed){ stars.setAttribute('starfield', `count:6000; radius:55; speed:${speed}; color:${color}`); }
+
+    function applyIntroPalette(){
+      const P = cbMode ? PALETTES.cb : PALETTES.normal;
+      setCSSAccent(P.accent);
+      sceneEl.setAttribute('background',`color:${P.bgIntro}`);
+      amb.setAttribute('light',`type:ambient; intensity:0.7; color:${P.amb}`);
+      key.setAttribute('light',`type:point; intensity:1.2; distance:10; decay:2; color:${P.key}`);
+      setWarpColor(P.warp);
+      setStarsColor(P.stars, 0.00014);
+    }
+    const paletteThemeFor = (k)=> (cbMode ? CB_THEMES[k] : BASE_THEMES[k]);
+
+    function recolorSubtitles(){
+      const host=document.getElementById('subs-host'); if(!host) return;
+      const P = cbMode ? PALETTES.cb : PALETTES.normal;
+      Array.from(host.children).forEach(wrap=>{
+        const planes = wrap.getElementsByTagName('a-plane');
+        if(planes[0]) planes[0].setAttribute('material', `side:double; transparent:true; color:${P.subsBg}; opacity:0.9; depthTest:false;`);
+        const texts = wrap.querySelectorAll('a-entity[text]');
+        texts.forEach(t=> t.setAttribute('text', t.getAttribute('text').replace(/color:[^;]*/, `color:${P.subsTxt}`)));
+      });
+    }
+
+    function resetForIntro(){
+      clrTimers();
+      caption.style.opacity=0; caption.textContent='';
+      titleEl.textContent='Signals Above the Sea';
+      applyIntroPalette();
+
+      intro.setAttribute('visible', true);
+      stars.setAttribute('visible', false);
+      museum.setAttribute('visible', true);
+      screenGroupEl.setAttribute('visible', false);
+
+      is360=false; btn360.textContent='360° View'; sphere.setAttribute('visible',false);
+
+      Object.values(vids).forEach(v=>{ if(!v) return; try{ v.pause(); v.currentTime=0; }catch(_){ } });
+      screen.setAttribute('material','shader:flat; src:#vidDead; side:front; color:#FFF; opacity:1');
+
+      try{ rig.removeAttribute('animation__dolly'); }catch(_){}
+      try{ window.VR_SUBTITLES && window.VR_SUBTITLES.hide(); }catch(_){}
+      idx=0;
+    }
+
+    function setTheme(k){
+      const t = paletteThemeFor(k);
+      sceneEl.setAttribute('background',`color:${t.bg}`);
+      amb.setAttribute('light',`type:ambient; intensity:0.7; color:${t.amb}`);
+      key.setAttribute('light',`type:point; intensity:1.2; distance:10; decay:2; color:${t.key}`);
+      setStarsColor(t.star, t.starSpeed);
+    }
+
+    function setTitle(t){ titleEl.textContent=t; }
+    function showCaption(text, delay=400, dur=3000){
+      caption.style.opacity=0;
+      timers.push(setTimeout(()=>{ caption.textContent=text; caption.style.opacity=1; }, delay));
+      timers.push(setTimeout(()=>{ caption.style.opacity=0; }, delay+dur));
+    }
+    async function playVideo(k){ const v=vids[k]; if(!v) return null; try{ await v.play(); }catch(_){ } return v; }
+    function stopAll(){ Object.values(vids).forEach(v=>{ if(!v) return; try{v.pause(); v.currentTime=0;}catch(_){}}); }
+    const idFor = (k)=> `#vid${k.charAt(0).toUpperCase()+k.slice(1)}`;
+    function bindScreenTo(k){ screen.setAttribute('material',`shader:flat; src:${idFor(k)}; side:front; color:#FFF; opacity:1`); }
+    function bindSphereTo(k){ sphere.setAttribute('src', idFor(k)); }
+
+    function set360Mode(flag, keyForSrc){
+      is360 = !!flag;
+      if(is360){
+        museum.setAttribute('visible', false);
+        bindSphereTo(keyForSrc);
+        sphere.setAttribute('visible', true);
+        btn360.textContent = 'Screen View';
+      }else{
+        sphere.setAttribute('visible', false);
+        museum.setAttribute('visible', true);
+        bindScreenTo(keyForSrc);
+        btn360.textContent = '360° View';
+      }
+    }
+
+    /* =================== FLOW =================== */
+    function runIntro(){
+      resetForIntro();
+      rig.setAttribute('animation__dolly','property: position; from: 0 1.6 0; to: 0 1.6 -0.2; dur:'+INTRO_DURATION+'; easing:easeInOutSine');
+      const step = INTRO_DURATION/5;
+      showCaption(INTRO_LINES[0], 300, step-500);
+      showCaption(INTRO_LINES[1], step+200, step-500);
+      showCaption(INTRO_LINES[2], step*2+200, step-500);
+      showCaption(INTRO_LINES[3], step*3+200, step-300);
+      timers.push(setTimeout(()=>{ smoothIntroToMuseum(); }, INTRO_DURATION));
+    }
+
+    function smoothIntroToMuseum(){
+      fadeToBlack(()=>{
+        intro.setAttribute('visible', false);
+        stars.setAttribute('visible', true);
+        screenGroupEl.setAttribute('visible', true);
+        try{ rig.removeAttribute('animation__dolly'); }catch(_){}
+        setTimeout(()=>fadeFromBlack(), 80);
+        startScenes();
+      });
+    }
+
+    async function runScene(i){
+      clrTimers(); restartBtn.style.display='none';
+      const s=STORY[i];
+      setTitle(s.title);
+      setTheme(s.key);
+      set360Mode(false, s.key);
+      bindScreenTo(s.key);
+      stopAll();
+      const v = await playVideo(s.key);
+
+      const lines = s.lines || [];
+      if(lines[0]) showCaption(lines[0], 600, 3200);
+      if(lines[1]) showCaption(lines[1], 4200, 3600);
+
+      const dur = v && isFinite(v.duration) && v.duration>8 ? v.duration : s.maxDur;
+      const advance = ()=>{ if(v) v.onended=null; nextScene(); };
+      if(v) v.onended = advance;
+      timers.push(setTimeout(advance, dur*1000));
+    }
+
+    async function runFinale(){
+      clrTimers(); setTitle('Every small act keeps me alive.');
+      caption.textContent='Look around: hope lives in motion.'; caption.style.opacity=1;
+
+      const t = cbMode ? { bg:'#0E1B22', amb:OI.sky, key:OI.green, star:'#FFFFFF', starSpeed:0.00012 }
+                       : { bg:'#081821', amb:'#c9f2ff', key:'#18c49c', star:'#ffffff', starSpeed:0.00012 };
+      sceneEl.setAttribute('background',`color:${t.bg}`);
+      amb.setAttribute('light',`type:ambient; intensity:0.7; color:${t.amb}`);
+      key.setAttribute('light',`type:point; intensity:1.2; distance:10; decay:2; color:${t.key}`);
+      setStarsColor(t.star, t.starSpeed);
+
+      bindSphereTo('sea'); set360Mode(true, 'sea');
+      stopAll(); await playVideo('sea');
+
+      restartBtn.style.display='inline-block';
+    }
+
+    function nextScene(){ idx++; (idx < STORY.length) ? runScene(idx) : runFinale(); }
+    function prevScene(){
+      if(intro.getAttribute('visible')) return;
+      clrTimers();
+      if(idx<=0){ idx=0; runScene(idx); return; }
+      idx--; runScene(idx);
+    }
+    function startScenes(){ idx=0; runScene(idx); }
+    function startJourney(){ overlay.style.display='none'; runIntro(); }
+
+    /* =================== UI =================== */
+    btnStart.onclick = startJourney;
+    window.addEventListener('pointerdown',()=>{ if(overlay.style.display!=='none') startJourney(); }, {once:true});
+
+    btnSkip.onclick = ()=>{
+      if(intro.getAttribute('visible')) { smoothIntroToMuseum(); return; }
+      try{ const k=STORY[Math.min(idx, STORY.length-1)].key; vids[k] && vids[k].pause(); }catch(_){}
+      nextScene();
+    };
+    btnBack.onclick = prevScene;
+
+    restartBtn.onclick = ()=>{ fadeToBlack(()=>{ runIntro(); restartBtn.style.display='none'; }); };
+
+    btn360.onclick = ()=>{
+      const key = STORY[Math.min(idx, STORY.length-1)]?.key || 'sea';
+      set360Mode(!is360, key);
+      try{ vids[key] && vids[key].play(); }catch(_){}
+    };
+
+    btnCB.onclick = ()=>{
+      cbMode = !cbMode;
+      btnCB.textContent = cbMode ? 'Color Mode: CB ✓' : 'Color Mode';
+      if(intro.getAttribute('visible')){ applyIntroPalette(); }
+      else{ const key = STORY[Math.min(idx, STORY.length-1)]?.key || 'dead'; setTheme(key); }
+      recolorSubtitles();
+    };
+
+    /* ===== SOUND: sağlam ve “OFF” kesin kapatma ===== */
+    function ensureSoundComponent(){
+      if(!bgmEl.components || !bgmEl.components.sound){
+        bgmEl.setAttribute('sound','src:#bgm; autoplay:false; loop:true; positional:false; volume:0.65');
+      }
+    }
+    async function audioResumeIfNeeded(){
+      try{
+        const ctx = AFRAME.audioContext || (AFRAME.utils && AFRAME.utils.audioContext);
+        if(ctx && ctx.state !== 'running'){ await ctx.resume(); }
+      }catch(_){}
+    }
+    function hardStopBgm(){
+      try{ if(bgmEl.components && bgmEl.components.sound){ bgmEl.components.sound.stopSound(); } }catch(_){}
+      if(bgmAudio){
+        try{
+          bgmAudio.pause();
+          bgmAudio.currentTime = 0;
+          // bazı tarayıcılar için buffer’ı sıfırlamak kapanışı garanti eder
+          if (bgmAudio.readyState >= 2) { bgmAudio.load(); }
+        }catch(_){}
+      }
+    }
+    async function turnSound(on){
+      ensureSoundComponent();
+      await audioResumeIfNeeded();
+
+      if(on){
+        // önce kesin kapalı olsun (çakışmayı engelle)
+        hardStopBgm();
+        try{
+          if(bgmEl.components && bgmEl.components.sound){ bgmEl.components.sound.playSound(); }
+          if(bgmAudio && bgmAudio.paused){ await bgmAudio.play(); }
+          bgmOn = true;
+        }catch(e){ console.warn('BGM on error:', e); }
+      }else{
+        hardStopBgm();
+        bgmOn = false;
+      }
+      btnSound.textContent = bgmOn ? 'Sound On' : 'Sound Off';
+      btnSound.dataset.on = String(bgmOn);
+      btnSound.setAttribute('aria-pressed', String(bgmOn));
+    }
+    btnSound.onclick = ()=> turnSound(!(btnSound.dataset.on === 'true'));
+
+    // component yeniden bağlanırsa state’i uygula
+    bgmEl.addEventListener('sound-loaded', ()=>{ if(!bgmOn) hardStopBgm(); });
+
+    /* ===== Fullscreen/VR’de ok tuşları ===== */
+    function isFullscreenOrVR(){ return !!document.fullscreenElement || sceneEl.is('vr-mode'); }
+    document.addEventListener('keydown',(e)=>{
+      if(!isFullscreenOrVR()) return;
+      if(e.key==='ArrowRight'){ e.preventDefault(); btnSkip.click(); }
+      else if(e.key==='ArrowLeft'){ e.preventDefault(); btnBack.click(); }
+    });
+
+    /* Debug */
+    function log(s){ /* stat.style.display='block'; */ stat.textContent=s; }
+    Object.values(vids).forEach(v=>{
+      if(!v) return;
+      ['loadedmetadata','canplay','playing','ended','error'].forEach(ev=>{
+        v.addEventListener(ev,()=>log(`${ev} – ${v.id} t=${v.currentTime.toFixed(2)} ready=${v.readyState} (${RS[v.readyState]||'?'})`));
+      });
+    });
+  </script>
+
+  <!-- ===== AutoStart + Subtitles + Center-Overlay Killer ===== -->
+  <script>
+  (function(){
+    // Autoplay unlock (video)
+    const vids=[ 'vidDead','vidPhyto','vidSea' ].map(id=>document.getElementById(id)).filter(Boolean);
+    async function unlockVideos(){
+      for(const v of vids){
+        try{
+          v.setAttribute('playsinline','true'); v.setAttribute('webkit-playsinline','true');
+          v.muted=true; await v.play(); v.pause(); v.currentTime=0;
+        }catch(e){}
+      }
+    }
+    const scene=document.getElementById('scene');
+    function autoStart(){ unlockVideos(); setTimeout(()=>{ if(typeof startJourney==='function') startJourney(); },150); }
+    scene && (scene.hasLoaded ? autoStart() : scene.addEventListener('loaded', autoStart, {once:true}));
+
+    // İlk kullanıcı etkileşiminde audio context’i de aç
+    window.addEventListener('pointerdown', async ()=>{
+      try{ await unlockVideos(); }catch(_){}
+      try{
+        const ctx = AFRAME.audioContext || (AFRAME.utils && AFRAME.utils.audioContext);
+        if(ctx && ctx.state!=='running'){ await ctx.resume(); }
+      }catch(_){}
+    }, {once:true});
+
+    document.addEventListener('visibilitychange',async ()=>{
+      if(!document.hidden){ try{ await unlockVideos(); }catch(_){} }
+    });
+
+    // Merkez kutu temizleyici
+    function killCenterBoxes(){
+      const g=document.getElementById('screenGroup'); if(!g) return;
+      const keep = new Set(['screen','frameBack','subs-host']);
+      Array.from(g.children).forEach(ch=>{
+        if(keep.has(ch.id)) return;
+        const tag=(ch.tagName||'').toLowerCase();
+        const pos=(ch.getAttribute && ch.getAttribute('position')) || '0 0 0';
+        const [x=0,y=0,z=0] = pos.toString().split(' ').map(parseFloat);
+        if((tag==='a-plane'||tag==='a-entity') && Math.abs(x)<=0.45 && Math.abs(y)<=0.65 && z>=0){
+          try{ g.removeChild(ch); }catch(_){}
+        }
+      });
+    }
+
+    // Subtitles (3 panel)
+    function installSubtitles(){
+      const controls=document.getElementById('controls');
+      const screenGroup=document.getElementById('screenGroup'); if(!controls||!screenGroup) return;
+
+      let btn=document.getElementById('btnSubs');
+      if(!btn){ btn=document.createElement('button'); btn.id='btnSubs'; btn.textContent='Subtitles'; controls.appendChild(btn); }
+
+      if(!AFRAME.components['face-me']){
+        AFRAME.registerComponent('face-me',{
+          tick:function(){
+            const cam=this.el.sceneEl.camera; if(!cam) return;
+            const v=new THREE.Vector3(); cam.getWorldPosition(v);
+            this.el.object3D.lookAt(v);
+          }
+        });
+      }
+
+      function panel(id,text,pos){
+        const wrap=document.createElement('a-entity');
+        wrap.setAttribute('id',id);
+        wrap.setAttribute('position',pos);
+        wrap.setAttribute('face-me','');
+
+        const w=1.35, h=0.55;
+        const bg=document.createElement('a-plane');
+        bg.setAttribute('width',w); bg.setAttribute('height',h);
+        bg.setAttribute('material','side:double; transparent:true; color:#0b1220; opacity:0.86; depthTest:false;');
+        bg.object3D.renderOrder=20;
+        wrap.appendChild(bg);
+
+        const t=document.createElement('a-entity');
+        t.setAttribute('text',`value:${text}; align:center; color:#e5f0ff; width:${w*0.95}; wrapCount:28;`);
+        t.setAttribute('position','0 0 0.02');
+        t.object3D.renderOrder=21;
+        wrap.appendChild(t);
+
+        return wrap;
+      }
+
+      const INFO=[
+`Phytoplankton Decline
+Microscopic algae produce ~50% of Earth’s oxygen. Warming, acidification and nutrient shifts reduce productivity and alter species mix — weakening the ocean’s “lungs”.`,
+`Coastal Dead Zones
+Nutrient runoff → algal blooms → decay strips dissolved O₂. Below ~2 mg/L, fish flee or die and benthic life collapses. Hotspots: Gulf of Mexico & Baltic Sea.`,
+`Microplastics
+Fragments <5 mm travel from coasts to the deep. Ingested by zooplankton and fish, they carry pollutants up the food web to humans.`
+      ];
+
+      const host=document.createElement('a-entity'); host.id='subs-host';
+      screenGroup.appendChild(host);
+
+      const panels=[
+        panel('sub-lt',INFO[0],'-2.55 0.92 0.82'),
+        panel('sub-lb',INFO[1],'-2.55 -0.92 0.82'),
+        panel('sub-r', INFO[2],' 2.55 0.00 0.82')
+      ];
+      panels.forEach(p=>{ p.object3D.visible=false; host.appendChild(p); });
+
+      let open=false;
+      function setOpen(next){
+        open=next;
+        panels.forEach(p=>{ p.object3D.visible=open; });
+        btn.textContent=open?'Subtitles ✓':'Subtitles';
+        btn.setAttribute('aria-pressed', String(open));
+        killCenterBoxes();
+      }
+      btn.addEventListener('click',()=>setOpen(!open));
+      window.VR_SUBTITLES={ show(){setOpen(true);}, hide(){setOpen(false);}, toggle(){setOpen(!open);} };
+    }
+
+    function boot(){ killCenterBoxes(); installSubtitles(); }
+    scene && (scene.hasLoaded ? boot() : scene.addEventListener('loaded', boot, {once:true}));
+  })();
+  </script>
+</body>
+</html>
+
