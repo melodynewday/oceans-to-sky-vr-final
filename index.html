@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>Ocean to Sky – Visual Viewer (No Sky)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <style>
+    #ui{position:fixed;left:12px;top:12px;z-index:10;display:flex;gap:8px;flex-wrap:wrap}
+    #ui button{padding:8px 12px;border:0;border-radius:10px;background:#0b5fff;color:#fff;cursor:pointer}
+    #hud{position:fixed;right:12px;bottom:12px;background:#0008;color:#fff;padding:8px 10px;border-radius:8px;font:14px system-ui}
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <button onclick="setImg('art')">Aesthetic</button>
+    <button onclick="setImg('sci')">Scientific</button>
+    <button onclick="zoom(-0.4)">− Zoom</button>
+    <button onclick="zoom(0.4)">+ Zoom</button>
+  </div>
+  <div id="hud">Görsel görüntüleyici (180°). +/− ile yakınlaş, butonla görsel değiştir.</div>
+
+  <a-scene background="color: #06131a" renderer="colorManagement:true; physicallyCorrectLights:true">
+    <a-assets>
+      <!-- SENİN GÖRSELLERİN -->
+      <img id="img-art" src="./assets/dead-zones1.jpg" crossorigin="anonymous">
+      <img id="img-sci" src="./assets/dead_zone.jpg"   crossorigin="anonymous">
+    </a-assets>
+
+    <!-- IŞIKLAR -->
+    <a-entity light="type:ambient; intensity:0.7"></a-entity>
+    <a-entity light="type:directional; intensity:0.6" position="1 2 1"></a-entity>
+
+    <!-- KAMERA -->
+    <a-entity id="rig" position="0 1.6 0">
+      <a-entity camera look-controls></a-entity>
+    </a-entity>
+
+    <!-- 180° YARIM SİLİNDİR GÖRÜNTÜLEYİCİ (SKY YOK!) -->
+    <!-- Not: side:back → iç yüzeyde göster. theta-length:180 → yarım silindir. -->
+    <a-entity id="viewer" position="0 1.6 0">
+      <a-cylinder id="wrap"
+        radius="3.2" height="3.2"
+        theta-length="180" theta-start="-90"
+        material="shader:flat; src:#img-art; side:back; color:#FFFFFF">
+      </a-cylinder>
+    </a-entity>
+
+    <!-- İsterse kalsın: 3D efektler -->
+    <a-entity id="bubbles"></a-entity>
+    <a-entity id="school" position="0 1.4 -2"></a-entity>
+  </a-scene>
+
+  <script>
+    // Görsel değiştir
+    let mode = 'art';
+    function setImg(next){
+      mode = next;
+      const src = (mode === 'art') ? '#img-art' : '#img-sci';
+      const wrap = document.querySelector('#wrap');
+      // ufak fade
+      wrap.setAttribute('animation__fadeOut','property: material.opacity; to:0; dur:160; easing:easeInOutSine');
+      setTimeout(()=>{
+        wrap.setAttribute('material', `shader:flat; src:${src}; side:back; color:#FFFFFF; opacity:1`);
+      }, 170);
+    }
+
+    // Zoom: yarım silindirin yarıçapını değiştiriyoruz (küçük yarıçap = daha yakın)
+    let r = 3.2;
+    function zoom(delta){
+      r = Math.min(6.0, Math.max(1.2, r + delta));
+      const wrap = document.querySelector('#wrap');
+      wrap.setAttribute('animation__zoom', `property: radius; to: ${r}; dur: 180; easing: easeInOutQuad`);
+    }
+
+    // --- 3D küçük efektler (değiştirmedim) ---
+    (function bubbles(){
+      const root = document.querySelector('#bubbles');
+      for(let i=0;i<30;i++){
+        const b = document.createElement('a-sphere');
+        const x = (Math.random()*4-2).toFixed(2);
+        const z = (Math.random()*-3-0.5).toFixed(2);
+        const delay = Math.floor(Math.random()*2000);
+        b.setAttribute('position', `${x} 0.6 ${z}`);
+        b.setAttribute('radius', (Math.random()*0.04+0.02).toFixed(3));
+        b.setAttribute('material', 'color:#9fe7ff; opacity:0.45; transparent:true');
+        b.setAttribute('animation__rise', `property: position; to: ${x} 2.2 ${z}; dir: alternate; dur: 2400; loop: true; delay:${delay}; easing: easeInOutSine`);
+        root.appendChild(b);
+      }
+    })();
+
+    (function fishSchool(){
+      const root = document.querySelector('#school');
+      for(let i=0;i<5;i++){
+        const f = document.createElement('a-sphere');
+        f.setAttribute('radius','0.18');
+        f.setAttribute('color','#4fc7a8');
+        const baseZ = -1.5 - Math.random()*1.2;
+        const baseY = 1.1 + Math.random()*0.7;
+        const baseX = -1 + Math.random()*2;
+        f.setAttribute('position', `${baseX} ${baseY} ${baseZ}`);
+        const dur = 3500 + Math.floor(Math.random()*1200);
+        f.setAttribute('animation__swim',
+          `property: position; dir: alternate; dur:${dur}; loop:true; easing:easeInOutSine; to: ${baseX+0.9} ${baseY+0.2} ${baseZ-0.4}`);
+        root.appendChild(f);
+      }
+    })();
+  </script>
+</body>
+</html>
